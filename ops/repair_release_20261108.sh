@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
+CODE_DIR="$HOME/Code"
+
 set -euo pipefail
-source /investment_data/upload_release.sh
+source ${CODE_DIR}/investment_data/upload_release.sh
 preflight publish
 [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || { die 'historical repair requires workflow_dispatch'; exit 1; }
 

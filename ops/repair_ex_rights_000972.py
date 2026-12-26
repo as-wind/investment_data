@@ -25,7 +25,7 @@ FINAL_AFTER = 12.10
 PROVIDER_FACTOR = 3.4285
 REGISTERED_SCALE = 1.000091863918915
 UNADJUSTED_FIELDS = ("open", "high", "low", "close", "volume", "amount")
-
+DOLT_DIR = Path.home() / "Code" / "dolt"
 
 def reviewed_diff(table, published):
     """Accept only the audited adjclose cell when the baseline is the old release."""
@@ -122,4 +122,4 @@ def load_provider():
 if __name__ == "__main__":
     from ops.reconcile_unpublished import check_authority
 
-    repair(Database("/dolt/investment_data"), load_provider, check_authority)
+    repair(Database(str(DOLT_DIR/"investment_data")), load_provider, check_authority)

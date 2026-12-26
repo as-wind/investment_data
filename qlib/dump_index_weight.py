@@ -8,7 +8,7 @@ import fire
 import pandas as pd
 from sqlalchemy import create_engine
 
-
+DOLT_DIR = Path.home() / "Code" / "dolt"
 INDEX_MAP = {
   "csi300": "399300.SZ",
   "csi500": "000905.SH",

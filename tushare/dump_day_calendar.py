@@ -6,6 +6,7 @@ import fire
 import pandas as pd
 from sqlalchemy import create_engine
 
+DOLT_DIR = Path.home() / "Code" / "dolt"
 
 def _validate_target_trade_date(target_trade_date: Optional[str]) -> Optional[str]:
   if target_trade_date is None:

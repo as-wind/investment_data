@@ -9,7 +9,8 @@ record_update_result() {
     fi
 }
 
-DOLT_DIR="/dolt"
+CODE_DIR="$HOME/Code"
+DOLT_DIR="$HOME/Code/dolt"
 DOLT_LOCK_FILE="${DOLT_DIR}/.investment-data.lock"
 if ! command -v flock >/dev/null 2>&1; then
     echo "Error: flock is required for the shared Dolt checkout." >&2
@@ -31,10 +32,10 @@ cd "${DOLT_DIR}/investment_data"
 calendar_certificate_table="$(dolt sql -r csv -q "SHOW TABLES LIKE 'ts_collection_verification'" | tail -n 1)"
 if [[ "$calendar_certificate_table" == "ts_collection_verification" ]]; then
   export INVESTMENT_DATA_CALENDAR_DB="$PWD"
-  export PYTHONPATH="/investment_data${PYTHONPATH:+:$PYTHONPATH}"
+  export PYTHONPATH="${CODE_DIR}/investment_data${PYTHONPATH:+:$PYTHONPATH}"
 fi
 # Use one completed-day window even when this run crosses 17:00 or midnight.
-collection_end_date=$(python3 /investment_data/ops/collection_window.py)
+collection_end_date=$(python3 ${CODE_DIR}/investment_data/ops/collection_window.py)
 readonly collection_end_date
 dolt fetch origin master
 dolt reset --hard origin/master
@@ -84,13 +85,13 @@ FROM (
 ) current_index_weight_dates
 " -r csv | tail -1)
 index_weight_status=0
-python3 /investment_data/tushare/dump_index_weight.py \
+python3 ${CODE_DIR}/investment_data/tushare/dump_index_weight.py \
   --start_date="$startdate" --allow_permission_denied=true \
   || index_weight_status=$?
 constituent_args=("$collection_end_date")
 case "$index_weight_status" in
   0)
-    for file in /investment_data/tushare/index_weight/*.csv; do
+    for file in ${CODE_DIR}/investment_data/tushare/index_weight/*.csv; do
       [[ -f "$file" ]] || continue
       dolt table import -u ts_index_weight "$file"
     done
@@ -112,7 +113,7 @@ if [[ "$certificate_table" == "ts_collection_verification" ]]; then
   index_price_args+=(--start_date="$index_price_start" --allow_quota_fallback=true)
 fi
 index_price_status=0
-python3 /investment_data/tushare/dump_index_eod_price.py "${index_price_args[@]}" || index_price_status=$?
+python3 ${CODE_DIR}/investment_data/tushare/dump_index_eod_price.py "${index_price_args[@]}" || index_price_status=$?
 if [[ "$index_price_status" != 0 && "$index_price_status" != 76 ]]; then
   exit "$index_price_status"
 fi
@@ -134,9 +135,9 @@ WHERE symbol IN ('399300.SZ', '000905.SH', '000300.SH', '000906.SH', '000852.SH'
   )
 "
 if [[ "$index_price_status" == 76 ]]; then
-  (cd /investment_data && python3 -m ops.verify_stored_index_prices "$index_price_start" "$collection_end_date")
+  (cd ${CODE_DIR}/investment_data && python3 -m ops.verify_stored_index_prices "$index_price_start" "$collection_end_date")
 else
-  for file in /investment_data/tushare/index/*.csv; do
+  for file in ${CODE_DIR}/investment_data/tushare/index/*.csv; do
     [[ -f "$file" ]] || continue
     dolt table import -u ts_a_stock_eod_price "$file"
   done
@@ -164,24 +165,25 @@ stop_dolt_sql_server() {
 
 trap stop_dolt_sql_server EXIT
 sleep 5
-(cd /investment_data && python3 -m ops.reconcile_unpublished)
-(cd /investment_data && python3 -m ops.repair_ex_rights_000972)
-python3 /investment_data/tushare/update_a_stock_eod_price_to_latest.py --end_date="$collection_end_date"
+(cd ${CODE_DIR}/investment_data && python3 -m ops.reconcile_unpublished)
+(cd ${CODE_DIR}/investment_data && python3 -m ops.repair_ex_rights_000972)
+python3 ${CODE_DIR}/investment_data/tushare/update_a_stock_eod_price_to_latest.py --end_date="$collection_end_date"
 
 # The running server owns the repository write lock, so this command is
 # intentionally routed through the server recorded in .dolt/sql-server.info.
-dolt sql --file /investment_data/tushare/regular_update.sql
-(cd /investment_data && python3 -m ops.collect_index_constituents "${constituent_args[@]}")
+dolt sql --file ${CODE_DIR}/investment_data/tushare/regular_update.sql
+(cd ${CODE_DIR}/investment_data && python3 -m ops.collect_index_constituents "${constituent_args[@]}")
 
 # A later publisher must see the exact raw/canonical/metadata tables validated here.
-(cd /investment_data && python3 -m ops.source_certificate attest)
+(cd ${CODE_DIR}/investment_data && python3 -m ops.source_certificate attest)
 
 stop_dolt_sql_server
 trap - EXIT
-
+echo "debug after stop_dolt_sql_server" >&2
 dolt add -A
 
 status_output=$(dolt status)
+echo "$status_output" >&2
 
 # Check if the status output contains the "nothing to commit, working tree clean" message
 if [[ $status_output == *"nothing to commit, working tree clean"* ]]; then
@@ -191,7 +193,7 @@ else
     echo "Changes found. Committing and pushing..."
     # Run the necessary commands
     dolt commit -m "Daily update"
-    dolt push origin master
+    # dolt push origin master
     record_update_result updated
-    echo "Changes committed and pushed."
+    echo "Changes committed."
 fi

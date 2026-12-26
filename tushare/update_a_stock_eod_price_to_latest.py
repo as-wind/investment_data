@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import create_engine
 import pymysql
 
+DOLT_DIR = Path.home() / "Code" / "dolt"
 ts.set_token(os.environ["TUSHARE"])
 pro=ts.pro_api()
 

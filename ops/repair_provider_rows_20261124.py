@@ -18,7 +18,7 @@ GOOD = 'ea2ldlk9beie1so13fqj5j4frt2epb8m'
 DATE = '2026-11-24'
 AUDIT = 'ts_provider_row_repairs'
 PLAN = Path(__file__).resolve().parent / 'provider_rows_20261124'
-
+DOLT_DIR = Path.home() / "Code" / "dolt"
 
 def load_plan(directory=PLAN):
     plan = json.loads((directory / 'manifest.json').read_text())
@@ -143,9 +143,9 @@ def main():
     revision = Path('/opt/investment-data/REVISION').read_text().strip()
     if revision != os.environ.get('GITHUB_SHA') or subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip() != revision:
         raise RuntimeError('Source repair image revision mismatch')
-    with Path('/dolt/.investment-data.lock').open('w') as lock:
+    with Path(str(DOLT_DIR/'.investment-data.lock')).open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        path = Path('/dolt/investment_data')
+        path = Path(str(DOLT_DIR/'investment_data'))
         if not path.exists():
             subprocess.run(['dolt','clone','--depth','3','--branch','master','chenditc/investment_data',str(path)], check=True)
         db = Database(path)

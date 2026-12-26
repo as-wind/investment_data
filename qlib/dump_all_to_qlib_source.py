@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import pandas as pd
 from sqlalchemy import bindparam, create_engine, text
 
-
+DOLT_DIR = Path.home() / "Code" / "dolt"
 EXPORT_QUERY = """
 select *, amount / volume * 10 as vwap
 from final_a_stock_eod_price

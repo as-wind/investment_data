@@ -18,7 +18,7 @@ import xlrd
 
 from ops.install_provider_scale_20261123 import Database
 
-
+DOLT_DIR = Path.home() / "Code" / "dolt"
 TABLE = "ts_index_constituent"
 BOOTSTRAP = Path(__file__).with_name("index_constituents_20261214.json")
 FIRST_DATE = datetime.date(2026, 12, 14)
@@ -212,7 +212,7 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if not (len(args) == 1 or len(args) == 2 and args[1] == "--require-price-date"):
         raise SystemExit("usage: python3 -m ops.collect_index_constituents YYYYMMDD [--require-price-date]")
-    database = Database("/dolt/investment_data")
+    database = Database(str(DOLT_DIR/"investment_data"))
     cutoff = parse_date(args[0])
     collect(database, cutoff)
     if len(args) == 2:

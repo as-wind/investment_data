@@ -16,7 +16,7 @@ TABLES = ('ts_a_stock_eod_price', 'final_a_stock_eod_price', 'ts_link_table',
 OPTIONAL_TABLES = ('ts_provider_reconciliation', 'ts_index_constituent')
 REQUIRED_FROM = '2026-11-24'
 INDICES = {'399300.SZ','000300.SH','000905.SH','000906.SH','000852.SH','000985.SH'}
-
+DOLT_DIR = Path.home() / "Code" / "dolt"
 
 def latest_date(db):
     date = str(db.query('SELECT MAX(tradedate) d FROM final_a_stock_eod_price')[0]['d'])[:10]
@@ -134,11 +134,12 @@ def verified_through(db, cutoff):
 
 
 def main():
+    print(f"DEBUG argv={sys.argv}", file=sys.stderr)
     if len(sys.argv) == 3 and sys.argv[1] == 'verify-through':
-        sys.exit(0 if verified_through(Database('/dolt/investment_data'), sys.argv[2]) else 1)
+        sys.exit(0 if verified_through(Database(str(DOLT_DIR/'investment_data')), sys.argv[2]) else 1)
     if len(sys.argv) not in (2, 3) or sys.argv[1] not in ('attest', 'verify'):
         raise SystemExit('usage: python3 -m ops.source_certificate attest|verify [DOLT_CHECKOUT] or verify-through CUTOFF_DATE')
-    db = Database(Path(sys.argv[2]) if len(sys.argv) == 3 else '/dolt/investment_data')
+    db = Database(Path(sys.argv[2]) if len(sys.argv) == 3 else str(DOLT_DIR/'investment_data'))
     if sys.argv[1] == 'attest':
         result = attest(db, Path('/opt/investment-data/REVISION').read_text().strip())
     else:
