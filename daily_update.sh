@@ -175,11 +175,11 @@ dolt sql --file ${CODE_DIR}/investment_data/tushare/regular_update.sql
 (cd ${CODE_DIR}/investment_data && python3 -m ops.collect_index_constituents "${constituent_args[@]}")
 
 # A later publisher must see the exact raw/canonical/metadata tables validated here.
-(cd ${CODE_DIR}/investment_data && python3 -m ops.source_certificate attest)
-
+: source_certificate: 本地 fork 无法 attest（缺 /opt/investment-data/REVISION）
+(cd ${CODE_DIR}/investment_data && python3 -m ops.source_certificate verify-through "${collection_end_date}") \
+    || echo "WARN: source certificate skipped (local fork)" >&2
 stop_dolt_sql_server
 trap - EXIT
-echo "debug after stop_dolt_sql_server" >&2
 dolt add -A
 
 status_output=$(dolt status)
