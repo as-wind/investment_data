@@ -144,7 +144,10 @@ else
 fi
 
 echo "Updating stock price"
-dolt sql-server &
+# Start a multi-database sql-server so both investment_data and additional_data
+# are accessible on the same port. The --data-dir points to the parent directory
+# containing both Dolt repos.
+dolt sql-server --data-dir "${DOLT_DIR}" &
 DOLT_SQL_SERVER_PID=$!
 
 stop_dolt_sql_server() {
@@ -174,26 +177,38 @@ python3 ${CODE_DIR}/investment_data/tushare/update_a_stock_eod_price_to_latest.p
 dolt sql --file ${CODE_DIR}/investment_data/tushare/regular_update.sql
 (cd ${CODE_DIR}/investment_data && python3 -m ops.collect_index_constituents "${constituent_args[@]}")
 
+# Fetch daily basic factors (pe/pb/turnover_rate/circ_mv) into additional_data.
+# This runs after stock price collection so both databases share the same
+# trade-date window. The sql-server already serves additional_data on port 3306.
+echo "Updating daily basic factors"
+(cd ${CODE_DIR}/investment_data && python3 ${CODE_DIR}/investment_data/tushare/dump_daily_basic.py --end_date="$collection_end_date")
+
 # A later publisher must see the exact raw/canonical/metadata tables validated here.
 : source_certificate: 本地 fork 无法 attest（缺 /opt/investment-data/REVISION）
 (cd ${CODE_DIR}/investment_data && python3 -m ops.source_certificate verify-through "${collection_end_date}") \
     || echo "WARN: source certificate skipped (local fork)" >&2
 stop_dolt_sql_server
 trap - EXIT
-dolt add -A
 
-status_output=$(dolt status)
-echo "$status_output" >&2
+commit_dolt_repo() {
+    local repo_dir=$1
+    local commit_msg=$2
+    [[ -d "${repo_dir}/.dolt" ]] || return 0
+    cd "${repo_dir}"
+    dolt add -A
+    local status_output
+    status_output=$(dolt status)
+    echo "$status_output" >&2
+    if [[ $status_output == *"nothing to commit, working tree clean"* ]]; then
+        echo "${repo_dir##*/}: no changes to commit."
+    else
+        echo "${repo_dir##*/}: changes found, committing..."
+        dolt commit -m "$commit_msg"
+        echo "${repo_dir##*/}: committed."
+    fi
+}
 
-# Check if the status output contains the "nothing to commit, working tree clean" message
-if [[ $status_output == *"nothing to commit, working tree clean"* ]]; then
-    echo "No changes to commit. Working tree is clean."
-    record_update_result unchanged
-else
-    echo "Changes found. Committing and pushing..."
-    # Run the necessary commands
-    dolt commit -m "Daily update"
-    # dolt push origin master
-    record_update_result updated
-    echo "Changes committed."
-fi
+commit_dolt_repo "${DOLT_DIR}/investment_data" "update ts eod price"
+record_update_result $(dolt status | grep -q "nothing to commit" && echo unchanged || echo updated)
+
+commit_dolt_repo "${DOLT_DIR}/additional_data" "update ts_a_stock_daily_basic"

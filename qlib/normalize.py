@@ -20,6 +20,10 @@ except ImportError as e:
 class CrowdSourceNormalize(yahoo_collector.YahooNormalizeCN1d):
   # Add vwap so that vwap will be adjusted during normalization
   COLUMNS = ["open", "close", "high", "low", "vwap", "volume"]
+  # Factor columns that should NOT be adjusted during normalization.
+  # These are daily snapshots (pe/pb/turnover/volume_ratio/circ_mv) that are
+  # already on their own scale and must not be divided by the first-day close.
+  UNADJUSTED_COLUMNS = ["amount", "turnover_rate_f", "volume_ratio", "pe", "pb", "circ_mv"]
   CALENDAR_LIST = None
 
   def _get_calendar_list(self):
@@ -28,9 +32,12 @@ class CrowdSourceNormalize(yahoo_collector.YahooNormalizeCN1d):
     return super()._get_calendar_list()
 
   def _manual_adj_data(self, df: pd.DataFrame) -> pd.DataFrame:
-    # amount should be kept as original value, so that adjusted volume * adjust vwap = amount
+    # Preserve factor columns before the parent's manual adjustment,
+    # which divides/multiplies every non-excluded column by the first close.
+    preserved = {col: df[col].copy() for col in self.UNADJUSTED_COLUMNS if col in df.columns}
     result_df = super()._manual_adj_data(df)
-    result_df["amount"] = df["amount"]
+    for col, values in preserved.items():
+      result_df[col] = values
     return result_df
 
 

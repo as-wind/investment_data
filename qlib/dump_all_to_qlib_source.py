@@ -1,6 +1,7 @@
 import fire
 import os
 import re
+import sys
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,9 +11,14 @@ from sqlalchemy import bindparam, create_engine, text
 
 DOLT_DIR = Path.home() / "Code" / "dolt"
 EXPORT_QUERY = """
-select *, amount / volume * 10 as vwap
-from final_a_stock_eod_price
-order by symbol, tradedate
+select f.*,
+       f.amount / f.volume * 10 as vwap,
+       b.turnover_rate_f, b.pe, b.pb, b.circ_mv
+from final_a_stock_eod_price f
+left join additional_data.ts_a_stock_daily_basic b
+  on b.symbol = f.symbol
+  and b.tradedate = f.tradedate
+-- Rows are streamed unsorted; dump_qlib_bin.sh re-sorts each symbol CSV by tradedate.
 """
 
 
@@ -94,8 +100,11 @@ def _write_symbol_chunks(chunks, output_dir, skip_exists=False):
   preexisting = {path.name for path in output_dir.glob("*.csv")} if skip_exists else set()
   emitted = set()
   row_count = 0
+  chunk_index = 0
+  print(f"Streaming chunks into {output_dir} ...", flush=True)
 
   for chunk in chunks:
+    chunk_index += 1
     if chunk.empty:
       continue
     if "symbol" not in chunk.columns:
@@ -114,6 +123,7 @@ def _write_symbol_chunks(chunks, output_dir, skip_exists=False):
         header=first_write,
       )
       emitted.add(filename)
+    print(f"[chunk {chunk_index}] streamed {row_count} rows, {len(emitted)} symbol files.", flush=True)
 
   if row_count == 0:
     raise ValueError("final_a_stock_eod_price export returned no rows")

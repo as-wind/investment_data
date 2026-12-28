@@ -134,7 +134,7 @@ if ! flock -n 8; then
     printf 'Error: Dolt checkout lock is held by another process.\n' >&2
     exit 1
 fi
-printf 'skip dolt commit verification'
+printf 'skip dolt commit verification.\n'
 # if [[ ! -d "$SHARED_DOLT_CHECKOUT/.dolt" ]]; then
 #     log_step "Cloning Dolt data"
 #     (cd "$DOLT_DIR" \
@@ -175,7 +175,7 @@ SNAPSHOT_DOLT_CHECKOUT="$SHARED_DOLT_CHECKOUT"
 #     exit 1
 # fi
 
-printf 'skip qlib commit verification\n' >&2
+printf 'skip qlib commit verification.\n' >&2
 # if [[ ! -d "$QLIB_REPO_DIR/.git" ]]; then
 #     git clone "$QLIB_REPOSITORY" "$QLIB_REPO_DIR"
 # fi
@@ -236,7 +236,7 @@ start_dolt_sql_server() {
     local ready=false server_commit
     (
         cd "$SNAPSHOT_DOLT_CHECKOUT"
-        exec dolt sql-server --host 127.0.0.1 --port 3306
+        exec dolt sql-server --data-dir "$DOLT_DIR" --host 127.0.0.1 --port 3306
     ) >>"$BUILD_ROOT/dolt-sql-server.log" 2>&1 &
     DOLT_SQL_SERVER_PID=$!
     for _ in {1..60}; do
@@ -316,7 +316,9 @@ import os
 from pathlib import Path
 
 root = Path(os.environ["QLIB_SOURCE_DIR"])
-for path in sorted(root.glob("*.csv"), key=lambda value: value.as_posix()):
+paths = sorted(root.glob("*.csv"), key=lambda value: value.as_posix())
+print(f"Sorting {len(paths)} symbol CSVs by tradedate ...", flush=True)
+for index, path in enumerate(paths, start=1):
     with path.open(newline="", encoding="utf-8") as stream:
         reader = csv.DictReader(stream)
         fieldnames = reader.fieldnames
@@ -328,6 +330,8 @@ for path in sorted(root.glob("*.csv"), key=lambda value: value.as_posix()):
         writer = csv.DictWriter(stream, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
+    if index % 500 == 0 or index == len(paths):
+        print(f"[sort] {index}/{len(paths)} processed", flush=True)
 PY
 
 log_step "Restarting Dolt SQL server to release export scan cache"
@@ -345,7 +349,8 @@ python3 ./qlib/normalize.py \
     --delete_source_after_success=true
 
 if find "$QLIB_SOURCE_DIR" -type f -print -quit | grep -q .; then
-    printf 'Error: normalized qlib source files were not cleaned up.\n' >&2
+    printf 'Error: normalized qlib source files were not cleaned up. Leftover files:\n' >&2
+    find "$QLIB_SOURCE_DIR" -mindepth 1 >&2
     exit 1
 fi
 rmdir "$QLIB_SOURCE_DIR"
